@@ -53,6 +53,22 @@ if [ -n "$GITHUB_WORKSPACE" ] && [ -d "$GITHUB_WORKSPACE/Package" ]; then
 	echo "[+] Local packages copied from repository."
 fi
 
+# 自愈：feeds 中 rust 1.96.0 的 download-ci-llvm 预编译制品已被 rust 官方清理
+# （ci-artifacts.rust-lang.org 返回 404，host rust 编译必挂；2026-11-12 起 25.12 仓库即因此失败）。
+# 上游 openwrt/packages 已在 1.96.1 修复（改 download-ci-llvm=false，master 构建已验证可行），
+# 但 immortalwrt/packages 的 openwrt-25.12 分支未跟进，故按上游修法本地打补丁；feed 跟进后条件自动失效。
+RUST_MK="../feeds/packages/lang/rust/Makefile"
+if [ -f "$RUST_MK" ] && grep -q '^PKG_VERSION:=1\.96\.0$' "$RUST_MK" && grep -q 'download-ci-llvm=true' "$RUST_MK"; then
+	sed -i \
+		-e 's/^PKG_VERSION:=1\.96\.0$/PKG_VERSION:=1.96.1/' \
+		-e 's/^PKG_RELEASE:=.*$/PKG_RELEASE:=1/' \
+		-e 's/^PKG_HASH:=.*$/PKG_HASH:=77a6ff3003a4ad0cb00697b043c879e3e1a15d945b1a1f63818903bfc3fa8b98/' \
+		-e 's/--set=llvm\.download-ci-llvm=true/--set=llvm.download-ci-llvm=false/' \
+		"$RUST_MK"
+	sed -i '/^[[:space:]]*--ci false[[:space:]]*\\$/d' "$RUST_MK"
+	echo "[!] rust 1.96.0 的 CI LLVM 制品已过期，已按上游 1.96.1 修法本地补丁（download-ci-llvm=false）"
+fi
+
 # 调用示例
 # UPDATE_PACKAGE "OpenAppFilter" "destan19/OpenAppFilter" "master" "" "custom_name1 custom_name2"
 # UPDATE_PACKAGE "open-app-filter" "destan19/OpenAppFilter" "master" "" "luci-app-appfilter oaf" 这样会把原有的open-app-filter，luci-app-appfilter，oaf相关组件删除，不会出现coremark错误。
